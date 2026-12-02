@@ -58,18 +58,101 @@ Each configuration is analysed in two views:
 Subindicators are referred to by short codes `<DIM>.<SUBDIM>.<nn>` (e.g. `FH.INF.19`); [`data/processed/codebook.csv`](data/processed/codebook.csv)
 maps them to names. Dimensions: **FH** enabling factors, **GOB** governance, **IDA** R&D and adoption.
 
-## Method in brief
+## Method
 
-* **Pruning:** Spearman correlation on real data only, pair by pair. Subindicators are grouped by complete linkage so that every pair in a group
-  has |ρ| ≥ 0.9, and one per group is kept, preferring the most complete. One list is applied to both A and I.
-* **PCA** on z-scores. Horn's parallel analysis (1,000 column permutations, 95th percentile) decides how many components are above noise;
-  see [How many components are real?](#how-many-components-are-real-parallel-analysis).
-* **Clustering** on the retained component scores. **Ward** hierarchical clustering is the main method, with **k-means** as a check
-  (Adjusted Rand Index, ARI). k is chosen by silhouette among solutions with no single-country cluster. The **gap statistic**, including
-  k = 1, tests whether clusters exist at all.
-* **Stability:** 1,000 bootstrap resamples of countries give a Jaccard score per cluster (> 0.75 stable, 0.6–0.75 a pattern, < 0.5 dissolves)
-  and a country co-membership matrix.
-* **Comparisons:** Procrustes-aligned maps (how far each country moves), Tucker congruence of loadings, and ARI between partitions.
+This section explains each technique and how to read its numbers. The results sections use these terms without explaining them again.
+
+### Preparing the data
+
+* **Masking imputed values.** A `final` value is treated as imputed when the same cell in `bruto` is empty. A keeps only the subindicators
+  with no imputed cell for any country; I keeps everything as it is in `final`.
+* **z-scores.** Each subindicator is rescaled across the 20 countries as z = (value − mean) / standard deviation (population standard
+  deviation). Every subindicator then has mean 0 and standard deviation 1, so none weighs more in the analysis just because its scores
+  are more spread out. A z-score of +2 means two standard deviations above the regional mean. Standardizing changes centre and spread,
+  not shape: a skewed subindicator stays skewed. With 20 countries the largest possible z-score is √19 ≈ 4.36 (one country at one end,
+  the other 19 tied at the other).
+* **Level and profile views.** See [Configurations](#configurations).
+
+### Removing redundant subindicators (pruning)
+
+* **Spearman correlation (ρ)** measures how similarly two subindicators *rank* the countries, from −1 (opposite order) to +1 (same order).
+  Ranks make it robust to outliers and to curved but monotonic relationships. It is computed on real data only, using the countries
+  observed on both subindicators (at least 10).
+* **Grouping by complete linkage.** The distance between two subindicators is 1 − |ρ|, so strongly correlated ones are close, whatever
+  the sign. Complete linkage only merges groups when *every* pair in the result stays within the cut, so cutting at 0.1 guarantees
+  |ρ| ≥ 0.9 between all members of a group.
+* **Choosing a representative.** One subindicator per group is kept: the one observed for the most countries, then, on a tie, the one
+  least correlated with subindicators outside the group (it adds the most distinct information), then code order. The same list is
+  applied to A and I, so the pruned versions stay comparable. Groups at 0.85 and 0.8 are reported but not used.
+
+### Principal component analysis (PCA)
+
+* **What it does.** PCA finds new axes, the **principal components**, each a weighted combination of all subindicators. PC1 is the direction
+  along which countries differ most, PC2 the direction of largest remaining variation at right angles to PC1, and so on. With 20
+  countries there are at most 19 components.
+* **Scores** are the countries' positions on each component; they are the points in the maps.
+* **Loadings** are the correlations between each subindicator and each component (−1 to 1); they are the arrows in the biplots.
+  A subindicator with a loading near +1 on PC1 rises almost one-for-one with the country's PC1 score.
+* **Explained variance** is the share of the total variation a component captures. Its raw size is the **eigenvalue**.
+* **How many components to keep** is decided by Horn's parallel analysis, which compares each eigenvalue with what shuffled, structureless
+  data produce. It is explained in detail in [How many components are real?](#how-many-components-are-real-parallel-analysis).
+* **Signs.** A component's direction is arbitrary: flipping all its signs describes the same axis. For readability, PC1 is oriented so
+  that its average loading is positive (higher = better overall), and every other component so that its largest loading is positive.
+  The same component can therefore appear mirrored between two runs.
+
+### Clustering
+
+Countries are clustered on their scores on the retained components only, which leaves out the directions that are indistinguishable from noise.
+
+* **Ward hierarchical clustering** (the main method) starts with each country on its own and repeatedly merges the two groups whose merger
+  increases the within-group spread (sum of squared distances to the group centre) the least. The full sequence of merges is the
+  **dendrogram**; cutting it gives k groups. With 20 countries the dendrogram shows the structure at every level, which is why Ward is the main method.
+* **k-means** (the check) places k centres, assigns every country to its nearest centre, moves each centre to the mean of its countries, and
+  repeats until nothing changes. The result depends on the starting centres, so it is run from 200 random starts with a fixed seed and the
+  best solution is kept.
+* **Cluster numbers.** Clusters are numbered by size (1 = largest). k-means clusters are renumbered to match Ward's as closely as possible
+  (Hungarian matching), so the same number means the same group. When following clusters from k = 2 to 6, each solution is matched to its
+  neighbour, so a group keeps its number and colour while it persists.
+* **Silhouette** scores how well each country sits in its cluster. With *a* its average distance to the other members of its cluster and
+  *b* its average distance to the members of the nearest other cluster, the silhouette is (b − a) / max(a, b), from −1 to 1.
+  Near 1: well inside its cluster. Near 0: between two clusters. Negative: closer on average to another cluster, a **borderline** country.
+  The mean over countries rates the whole partition; a common reading is above 0.5 reasonable structure, 0.25–0.5 weak, below 0.25 little.
+* **Choosing k.** k = 2 to 6 is tried, and the k with the highest mean Ward silhouette is chosen among the solutions in which no cluster has
+  a single country. The full table is in each `results/<configuration>_<view>/k_evaluation.csv`.
+* **Gap statistic.** The silhouette cannot say whether there should be groups at all: it is not defined for k = 1. The gap statistic
+  (Tibshirani, Walther and Hastie, 2001) can. For each k it measures how tight the clusters are (within-cluster spread, on a log scale) and
+  compares that with clustering **structureless data**: 200 sets of random points spread uniformly over the same range as the countries'
+  scores. The gap is how much tighter the real clusters are than the random ones. The rule picks the smallest k whose gap is at least the
+  next k's gap minus one standard error. **If it picks k = 1, the countries are no more clustered than random points**: they form a
+  gradient, and any partition is a convenient cut rather than a discovered typology.
+* **Adjusted Rand Index (ARI)** measures how similar two partitions of the same countries are. It looks at every pair of countries and
+  asks whether both partitions agree on it (together in both, or apart in both). The plain Rand index is the share of agreeing pairs;
+  the adjusted version subtracts the agreement expected by chance from random partitions with the same group sizes. ARI = 1 means identical
+  partitions, 0 means no more agreement than chance, and it can be slightly negative. Cluster numbers do not matter, only who is grouped
+  with whom. It is used to compare Ward with k-means, configurations with each other, and runs with and without a country.
+
+### Stability (bootstrap)
+
+* **Resampling.** 1,000 times, 20 countries are drawn **with replacement**, so some appear twice and about 7 are left out each time.
+  Each resample is clustered again with Ward and the same k.
+* **Jaccard per cluster** (Hennig, 2007). For each original cluster, the resample cluster that overlaps it most is found, and their
+  overlap is measured with the Jaccard index: shared countries divided by countries in either (1 = same members, 0 = none shared),
+  counting only countries present in the resample. The average over resamples says how reproducible the cluster is:
+  above 0.75 **stable**; 0.6–0.75 a **pattern**, real but with uncertain membership; below 0.5 it **dissolves**.
+* **Co-membership.** For every pair of countries, the share of resamples containing both in which they land in the same cluster. The
+  heatmaps show which countries move together and which switch groups; a country's average co-membership with its own cluster flags the borderline ones.
+
+### Comparing results
+
+* **Procrustes alignment.** Two PCA maps can describe the same picture with axes rotated or mirrored. Procrustes analysis centres both
+  maps, scales them to the same size, and rotates or reflects one to best match the other. The **disparity** is the remaining sum of
+  squared differences: 0 = identical maps, 1 = unrelated. The **displacement** of a country is how far it moves between the aligned maps.
+* **Tucker congruence** compares two components through their loadings on the subindicators they share. It is the cosine of the angle
+  between the two loading vectors, taken in absolute value because signs are arbitrary. Above 0.95 the components are the same,
+  0.85–0.95 similar, below 0.85 they describe different things.
+* **ARI** between partitions, as described above.
+* **Leaving one country out** reruns everything without Cuba or without Brazil, to see which results depend on a single country.
+  The method and results are in [section 6](#6-do-single-countries-drive-the-results-leaving-out-cuba-and-brazil).
 
 ---
 

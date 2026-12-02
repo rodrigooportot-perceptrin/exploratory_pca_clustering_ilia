@@ -61,18 +61,105 @@ Cada configuración se analiza en dos vistas:
 Los subindicadores se identifican con códigos cortos `<DIM>.<SUBDIM>.<nn>` (p. ej. `FH.INF.19`); [`data/processed/codebook.csv`](data/processed/codebook.csv)
 los asocia a sus nombres. Dimensiones: **FH** factores habilitantes, **GOB** gobernanza, **IDA** I+D y adopción.
 
-## Método en breve
+## Método
 
-* **Depuración:** correlación de Spearman sobre datos reales, par a par. Los subindicadores se agrupan por enlace completo, de modo que todo par
-  dentro de un grupo tiene |ρ| ≥ 0.9, y se conserva uno por grupo, prefiriendo el más completo. La misma lista se aplica a A y a I.
-* **PCA** sobre z-scores. El análisis paralelo de Horn (1000 permutaciones de columnas, percentil 95) decide cuántos componentes están por
-  encima del ruido; ver [¿Cuántos componentes son reales?](#cuántos-componentes-son-reales-análisis-paralelo).
-* **Clustering** sobre los puntajes de los componentes retenidos. El método principal es el clustering jerárquico de **Ward**, con **k-means**
-  como control (índice de Rand ajustado, ARI). k se elige por silueta entre las soluciones sin grupos de un solo país. El **estadístico gap**,
-  incluido k = 1, evalúa si existen grupos.
-* **Estabilidad:** 1000 remuestreos bootstrap de países entregan un índice de Jaccard por grupo (> 0.75 estable, 0.6–0.75 un patrón,
-  < 0.5 se disuelve) y una matriz de co-pertenencia entre países.
-* **Comparaciones:** mapas alineados con Procrustes (cuánto se mueve cada país), congruencia de Tucker de las cargas y ARI entre particiones.
+Esta sección explica cada técnica y cómo leer sus números. Las secciones de resultados usan estos términos sin volver a explicarlos.
+
+### Preparación de los datos
+
+* **Enmascarar los valores imputados.** Un valor de `final` se considera imputado cuando la misma celda de `bruto` está vacía. A conserva
+  solo los subindicadores sin celdas imputadas para ningún país; I conserva todo tal como está en `final`.
+* **z-scores.** Cada subindicador se reescala entre los 20 países como z = (valor − promedio) / desviación estándar (desviación estándar
+  poblacional). Así, cada subindicador tiene promedio 0 y desviación estándar 1, y ninguno pesa más en el análisis solo porque sus puntajes
+  están más dispersos. Un z-score de +2 significa dos desviaciones estándar sobre el promedio regional. Estandarizar cambia el centro y la
+  dispersión, no la forma: un subindicador asimétrico sigue siéndolo. Con 20 países, el mayor z-score posible es √19 ≈ 4.36 (un país en un
+  extremo y los otros 19 empatados en el otro).
+* **Vistas de nivel y de perfil.** Ver [Configuraciones](#configuraciones).
+
+### Eliminación de subindicadores redundantes (depuración)
+
+* **La correlación de Spearman (ρ)** mide qué tan parecido es el *orden* en que dos subindicadores ubican a los países, de −1 (orden
+  inverso) a +1 (mismo orden). Al usar rangos, es robusta a valores atípicos y a relaciones curvas pero monótonas. Se calcula solo con datos
+  reales, usando los países observados en ambos subindicadores (al menos 10).
+* **Agrupación por enlace completo.** La distancia entre dos subindicadores es 1 − |ρ|, así que los fuertemente correlacionados quedan cerca,
+  sea cual sea el signo. El enlace completo solo une grupos cuando *todos* los pares del resultado quedan dentro del corte, así que cortar en
+  0.1 garantiza |ρ| ≥ 0.9 entre todos los miembros de un grupo.
+* **Elección de un representante.** Se conserva un subindicador por grupo: el observado para más países; en caso de empate, el menos
+  correlacionado con los subindicadores fuera del grupo (el que aporta información más distinta); y luego el orden de código. La misma lista
+  se aplica a A y a I, para que las versiones depuradas sean comparables. Los grupos con 0.85 y 0.8 se reportan, pero no se usan.
+
+### Análisis de componentes principales (PCA)
+
+* **Qué hace.** El PCA encuentra ejes nuevos, los **componentes principales**, cada uno una combinación ponderada de todos los
+  subindicadores. PC1 es la dirección en la que los países más difieren; PC2, la dirección de mayor variación restante, perpendicular a PC1;
+  y así sucesivamente. Con 20 países hay como máximo 19 componentes.
+* **Los puntajes** (*scores*) son las posiciones de los países en cada componente; son los puntos de los mapas.
+* **Las cargas** (*loadings*) son las correlaciones entre cada subindicador y cada componente (de −1 a 1); son las flechas de los biplots.
+  Un subindicador con carga cercana a +1 en PC1 sube casi a la par con el puntaje del país en PC1.
+* **La varianza explicada** es la proporción de la variación total que captura un componente. Su tamaño bruto es el **valor propio**.
+* **Cuántos componentes conservar** lo decide el análisis paralelo de Horn, que compara cada valor propio con lo que producen datos
+  permutados, sin estructura. Se explica en detalle en [¿Cuántos componentes son reales?](#cuántos-componentes-son-reales-análisis-paralelo).
+* **Signos.** La dirección de un componente es arbitraria: invertir todos sus signos describe el mismo eje. Para facilitar la lectura, PC1
+  se orienta de modo que su carga promedio sea positiva (más alto = mejor en general), y cada uno de los demás componentes de modo que su
+  carga más grande sea positiva. Por eso, un mismo componente puede aparecer reflejado entre dos corridas.
+
+### Clustering
+
+Los países se agrupan solo según sus puntajes en los componentes retenidos, lo que deja fuera las direcciones que no se distinguen del ruido.
+
+* **El clustering jerárquico de Ward** (el método principal) parte con cada país por separado y une repetidamente los dos grupos cuya unión
+  aumenta menos la dispersión interna (suma de distancias al cuadrado al centro del grupo). La secuencia completa de uniones es el
+  **dendrograma**; cortarlo entrega k grupos. Con 20 países, el dendrograma muestra la estructura en todos los niveles, y por eso Ward es el
+  método principal.
+* **k-means** (el control) ubica k centros, asigna cada país a su centro más cercano, mueve cada centro al promedio de sus países y repite
+  hasta que nada cambia. El resultado depende de los centros iniciales, así que se ejecuta desde 200 inicios aleatorios con semilla fija y se
+  conserva la mejor solución.
+* **Numeración de los grupos.** Los grupos se numeran por tamaño (1 = el más grande). Los grupos de k-means se renumeran para coincidir lo
+  más posible con los de Ward (asignación húngara), de modo que el mismo número signifique el mismo grupo. Al seguir los grupos desde k = 2
+  hasta 6, cada solución se empareja con la vecina, así que un grupo conserva su número y su color mientras persiste.
+* **La silueta** mide qué tan bien ubicado está cada país en su grupo. Si *a* es su distancia promedio a los demás miembros de su grupo y *b*
+  su distancia promedio a los miembros del grupo más cercano, la silueta es (b − a) / máx(a, b), de −1 a 1. Cerca de 1: bien dentro de su
+  grupo. Cerca de 0: entre dos grupos. Negativa: en promedio más cerca de otro grupo, un país **limítrofe**. El promedio sobre los países
+  califica la partición completa; una lectura habitual es sobre 0.5 estructura razonable, 0.25–0.5 débil, bajo 0.25 escasa.
+* **Elección de k.** Se prueban k = 2 a 6, y se elige el k con mayor silueta promedio de Ward entre las soluciones en que ningún grupo tiene
+  un solo país. La tabla completa está en cada `results/<configuración>_<vista>/k_evaluation.csv`.
+* **Estadístico gap.** La silueta no puede decir si debería haber grupos: no está definida para k = 1. El estadístico gap (Tibshirani,
+  Walther y Hastie, 2001) sí puede. Para cada k mide qué tan compactos son los grupos (dispersión interna, en escala logarítmica) y lo compara
+  con agrupar **datos sin estructura**: 200 conjuntos de puntos aleatorios repartidos uniformemente en el mismo rango que los puntajes de los
+  países. El gap es cuánto más compactos son los grupos reales que los aleatorios. La regla elige el menor k cuyo gap es al menos el gap del
+  k siguiente menos un error estándar. **Si elige k = 1, los países no están más agrupados que puntos aleatorios**: forman un gradiente, y
+  cualquier partición es un corte conveniente más que una tipología descubierta.
+* **El índice de Rand ajustado (ARI)** mide qué tan parecidas son dos particiones de los mismos países. Revisa cada par de países y pregunta
+  si ambas particiones coinciden en él (juntos en ambas, o separados en ambas). El índice de Rand simple es la proporción de pares en que
+  coinciden; la versión ajustada resta la coincidencia esperada por azar entre particiones aleatorias con los mismos tamaños de grupo.
+  ARI = 1 significa particiones idénticas, 0 significa no más coincidencia que el azar, y puede ser levemente negativo. Los números de los
+  grupos no importan, solo quién queda con quién. Se usa para comparar Ward con k-means, las configuraciones entre sí, y las corridas con y
+  sin un país.
+
+### Estabilidad (bootstrap)
+
+* **Remuestreo.** 1000 veces se sortean 20 países **con reposición**, así que algunos aparecen dos veces y cerca de 7 quedan fuera cada vez.
+  Cada remuestra se vuelve a agrupar con Ward y el mismo k.
+* **Jaccard por grupo** (Hennig, 2007). Para cada grupo original se busca el grupo de la remuestra que más se le superpone, y la
+  superposición se mide con el índice de Jaccard: países compartidos dividido por países en cualquiera de los dos (1 = mismos miembros,
+  0 = ninguno en común), contando solo los países presentes en la remuestra. El promedio sobre las remuestras indica qué tan reproducible es
+  el grupo: sobre 0.75 **estable**; 0.6–0.75 un **patrón**, real pero con pertenencia incierta; bajo 0.5 se **disuelve**.
+* **Co-pertenencia.** Para cada par de países, la proporción de remuestras que contienen a ambos en que quedan en el mismo grupo. Los mapas
+  de calor muestran qué países se mueven juntos y cuáles cambian de grupo; la co-pertenencia promedio de un país con su propio grupo señala
+  a los limítrofes.
+
+### Comparación de resultados
+
+* **Alineamiento de Procrustes.** Dos mapas de PCA pueden describir la misma imagen con los ejes rotados o reflejados. El análisis de
+  Procrustes centra ambos mapas, los lleva al mismo tamaño y rota o refleja uno para que coincida lo mejor posible con el otro. La
+  **disparidad** es la suma de diferencias al cuadrado que queda: 0 = mapas idénticos, 1 = sin relación. El **desplazamiento** de un país es
+  cuánto se mueve entre los mapas alineados.
+* **La congruencia de Tucker** compara dos componentes a través de sus cargas en los subindicadores que comparten. Es el coseno del ángulo
+  entre los dos vectores de cargas, en valor absoluto porque los signos son arbitrarios. Sobre 0.95 los componentes son el mismo, 0.85–0.95
+  similares, bajo 0.85 describen cosas distintas.
+* **ARI** entre particiones, como se describió arriba.
+* **Excluir un país** repite todo sin Cuba o sin Brasil, para ver qué resultados dependen de un solo país. El método y los resultados están
+  en la [sección 6](#6-hay-países-individuales-que-determinen-los-resultados-excluyendo-a-cuba-y-a-brasil).
 
 ---
 
