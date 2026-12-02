@@ -1,5 +1,7 @@
 # exploratory_pca_clustering_ilia
 
+[Leer en español](README.es.md)
+
 Exploratory PCA and clustering of the **ILIA 2026 subindicators** (126 subindicators × 20 Latin American and Caribbean countries).
 The study looks at how countries behave on the raw subindicators, **before any aggregation into the index**:
 which directions separate them, whether they form groups, and how much of that depends on imputed data.
