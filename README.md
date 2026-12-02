@@ -9,6 +9,7 @@ which directions separate them, whether they form groups, and how much of that d
 1. What are the main directions of variation across countries, and which subindicators drive them?
 2. Do countries form distinct groups (typologies), and how stable are those groups?
 3. How much do the results change when imputed values are left out, or when redundant subindicators are removed?
+4. Do single countries drive the results?
 
 ## Summary
 
@@ -16,12 +17,16 @@ which directions separate them, whether they form groups, and how much of that d
 * **PC1 is overall level** (36–39% of variance). Only PC1 and PC2 stand out from noise.
 * **PC2 contrasts national AI strategy and institutions with infrastructure, data, talent and adoption.**
   Cuba, El Salvador and the Dominican Republic lean to strategy; Trinidad and Tobago, Paraguay, Panama and Chile lean to capabilities.
+  **This axis depends heavily on Cuba:** without it, the strategy side remains but the connectivity side disappears (section 6).
 * **The robust grouping is a split by level:** upper {ARG, BRA, CHL, COL, CRI, ECU, MEX, PER, URY} and lower
   {BOL, CUB, SLV, GTM, HND, JAM, PRY, TTO, VEN}. The Dominican Republic and Panama are borderline.
 * **With real data only, four groups appear:** leaders (BRA, CHL, URY), upper-middle, lower, and
-  *strategy ahead of capabilities* (CUB, SLV, DOM).
+  *strategy ahead of capabilities* (CUB, SLV, DOM). The last group is essentially **Cuba plus two borderline countries**:
+  without Cuba it dissolves.
 * **There are no distinct profile types.** Once level is removed, countries form a gradient, not clusters.
 * **Imputation and pruning barely change the level picture.** At k = 2, real-data-only and imputed data give identical groups.
+* **Brazil, although extreme on several subindicators, has almost no influence;** Cuba shapes PC2 and the profile view.
+  PC1 and the upper/lower split do not depend on either country.
 
 ---
 
@@ -191,7 +196,8 @@ and would reject nearly every profile component. Four profile components pass, b
 **PC2 contrasts national AI strategy and institutions with capabilities.** The arrows show the 12 subindicators most associated with the
 plane. The strategy topic flags (GOB.VIS) point up; R&D and adoption (consistent research, software developers, digital government) point down.
 Cuba is the extreme on the strategy side, followed by El Salvador and the Dominican Republic. Trinidad and Tobago, Paraguay, Panama and Chile
-lean to the capabilities side.
+lean to the capabilities side. **Much of this axis is Cuba's own pattern** (strong strategy, weak connectivity): leaving Cuba out
+changes PC2 substantially, while leaving Brazil out does not (section 6).
 
 ![Mean loading by subdimension, A-full level](figures/03_A-full_level_subdim_loadings.png)
 
@@ -267,6 +273,9 @@ while the Dominican Republic often moves to the upper-middle group:
 
 ![Bootstrap co-membership, A-full level](figures/04_A-full_level_comembership.png)
 
+The group is anchored by Cuba. Without Cuba, the Dominican Republic joins the upper-middle group and El Salvador is left on its own
+(section 6).
+
 #### Profile view: a gradient, not clusters
 
 The gap statistic prefers **k = 1** in every profile run, silhouettes are 0.19–0.24 and Jaccard is about 0.6. The k = 2 split still has a
@@ -309,6 +318,73 @@ Disparity: 0 = identical maps, 1 = unrelated. Congruence: > 0.95 same component,
 * **The profile view is more sensitive.** The 40 added subindicators are mostly FH and IDA, so they shift each country's balance between
   strategy and capabilities. Profile clusters were not supported anyway, so these results remain exploratory.
 
+### 6. Do single countries drive the results? Leaving out Cuba and Brazil
+
+Cuba and Brazil are among the countries that most often sit far from all the others, more than 3 standard deviations from the mean.
+In A-full this happens on 5 subindicators for Cuba and 4 for Brazil (Uruguay also has 5); in I-full, on 5 for Cuba and 7 for Brazil, the most.
+Some of these values reach 4.3 standard deviations, close to the maximum of √19 ≈ 4.36 possible with 20 countries (one country at one end,
+the other 19 tied at the other).
+Each country was removed **before** standardization, and the other 19 went through the same chain: z-scores, PCA, parallel analysis
+and Ward clustering. The reduced run is then compared with the full run on the countries they share. This is done for A-full and I-full,
+in both views; bootstrap stability is not recomputed. Code: [`notebooks/06_leave_one_out.ipynb`](notebooks/06_leave_one_out.ipynb);
+tables in [`results/leave_one_out/`](results/leave_one_out/).
+
+![Leave one country out: loading congruence](figures/06_loo_congruence.png)
+
+| run | left out | PCs above noise | PC1 congruence | PC2 congruence | PC2 explained | Procrustes disparity | clusters vs all 20 (ARI) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| A-full · level | none | 2 | — | — | 11.5% | — | — |
+| A-full · level | Cuba | 2 | 0.996 | **0.75** | 9.7% | 0.028 | 0.90 |
+| A-full · level | Brazil | 2 | 0.997 | 0.997 | 11.9% | 0.001 | 1.00 |
+| I-full · level | none | 2 | — | — | 10.2% | — | — |
+| I-full · level | Cuba | 2 | 0.996 | **0.54** | 8.4% | 0.081 | 0.79 |
+| I-full · level | Brazil | 2 | 0.997 | 0.977 | 10.4% | 0.004 | 1.00 |
+| A-full · profile | Cuba | 4 | **0.78** | 0.83 | 12.7% | 0.112 | 0.60 |
+| A-full · profile | Brazil | **3** | 0.995 | 0.88 | 12.4% | 0.066 | 0.79 |
+| I-full · profile | Cuba | 4 | **0.74** | **0.45** | 11.8% | 0.328 | 1.00 |
+| I-full · profile | Brazil | **3** | 0.92 | 0.88 | 12.4% | 0.018 | 0.04 |
+
+Congruence compares the loadings with the full run (> 0.95 the same axis, < 0.85 a different one). ARI compares the clusters at the full
+run's k on the 19 shared countries. With all 20 countries, 4 profile components pass in both configurations.
+
+**PC1 does not depend on either country.** Its loadings keep a congruence of 0.996 or more in the level view, and the shared countries'
+PC1 scores correlate at 1.000 with the full run. The overall-level factor, and the ranking it implies, is not an outlier effect.
+
+**Brazil has almost no influence,** although it is the most extreme country on several subindicators. Its extremes point the same way as
+the common factor: Brazil is a leader on the things leaders are good at, so it does not create a direction of its own. Without Brazil
+the level-view clusters are identical (ARI 1.00), and Chile and Uruguay remain the leading group.
+
+**Cuba drives the level-view PC2.** With all 20 countries, PC2 sets strategy (GOB.VIS) against basic connectivity: 3G coverage
+(FH.INF.02), fixed latency (FH.INF.05, where Cuba is 4.3 sd below the mean) and broadband affordability (FH.INF.12, .13). Without Cuba:
+
+* **A-full:** the strategy side remains, now led by evaluation mechanisms (GOB.VIS.03) and legal initiatives (GOB.REG.01). The
+  connectivity side disappears, and strategy is set against a mix of infrastructure, talent and research (AI publications and researchers,
+  share of software developers).
+* **I-full:** PC2 becomes a different axis. English proficiency and talent (FH.TAL.04, .05, .14, .15), led by Trinidad and Tobago and
+  Jamaica, stand against governance. The English scores of those two countries were assigned by hand (section 1), so this axis
+  rests partly on imputed values.
+
+![A-full level without Cuba](figures/06_A-full_level_without_CUB_cluster_map.png)
+
+**The *strategy ahead of capabilities* group is anchored by Cuba.** In A-full at k = 4, the Dominican Republic joins the upper-middle
+group and El Salvador is left on its own; the other three groups are unchanged. In I-full at k = 2, only the Dominican Republic changes
+side, and it was already the least stable country.
+
+![I-full level without Cuba](figures/06_I-full_level_without_CUB_cluster_map.png)
+
+**Profile view: Cuba shapes even the main axis.** Its own profile, strategy far ahead of connectivity, is extreme enough to define much
+of PC1 (congruence 0.74–0.78 without it), and the I-full PC2 becomes a different axis (0.45). Without Brazil one profile component fewer
+passes parallel analysis, but research depth (IDA.INV.07) remains an axis through Chile and Uruguay. Profile clusters reshuffle
+(ARI as low as 0.04), which is what the gap rule predicted: profiles form a gradient, so any 2-group split of them is arbitrary.
+
+**Reading the earlier results in this light:**
+
+* *PC1 = overall level* and the *upper/lower split* are solid.
+* *PC2 = strategy versus capabilities* is real in its strategy side, but its connectivity side is largely Cuba. It is better
+  described as one country's pattern than as a dimension that organizes the whole region.
+* The *strategy ahead of capabilities* cluster is best read as **Cuba plus two borderline countries** (El Salvador and the Dominican Republic).
+* Cuba's pattern is genuine information, and Cuba stays in every analysis. The point is to know which results rest on it.
+
 ---
 
 ## Repository layout
@@ -316,13 +392,14 @@ Disparity: 0 = identical maps, 1 = unrelated. Congruence: > 0.95 same component,
 ```
 data/raw/            original workbook (unchanged)
 data/processed/      codebook, masked and imputed scores, the four configuration matrices
-src/ilia_explore/    data.py · pruning.py · pca.py · clustering.py · pipeline.py · plots.py
+src/ilia_explore/    data.py · pruning.py · pca.py · clustering.py · pipeline.py · influence.py · plots.py
 notebooks/           01_data_and_missingness · 02_correlation_pruning · 03_pca · 04_clustering · 05_real_vs_imputed
+                     06_leave_one_out
 figures/             every figure as PNG, prefixed by notebook number and configuration
-results/             tables behind every figure; one folder per configuration and view, plus pruning/ and comparisons/
+results/             tables behind every figure; one folder per configuration and view, plus pruning/, comparisons/ and leave_one_out/
 ```
 
-The README shows a selection of figures; [`figures/`](figures/) has all 100, including every configuration and view.
+The README shows a selection of figures; [`figures/`](figures/) has all 103, including every configuration and view.
 
 ## Reproducing
 

@@ -84,9 +84,16 @@ def anchored_membership(S: pd.DataFrame, labels_at_k: np.ndarray, k: int) -> pd.
     return pd.DataFrame({kk: out[kk] for kk in KS}, index=S.index)
 
 
-def run(config: str, mode: str, k: int | None = None, bootstrap: bool = True) -> Run:
-    """Full chain. ``k=None`` picks k with ``clustering.choose_k``."""
+def run(config: str, mode: str, k: int | None = None, bootstrap: bool = True,
+        drop: list[str] | None = None) -> Run:
+    """Full chain. ``k=None`` picks k with ``clustering.choose_k``.
+
+    ``drop`` leaves the named countries out before anything is computed, so
+    standardization, PCA, parallel analysis and clustering all use the rest.
+    """
     X = load_processed(config)
+    if drop:
+        X = X.drop(index=drop)
     Z = prepare(X, mode)
     res = pc.run_pca(Z)
     pa = pc.parallel_analysis(Z, n_iter=N_PERM, level_removed=(mode == "profile"))

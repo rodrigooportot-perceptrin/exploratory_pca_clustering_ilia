@@ -539,3 +539,35 @@ def ari_matrix(M: pd.DataFrame, title: str):
     cb.set_label("Adjusted Rand Index (1 = identical partitions)"); cb.outline.set_visible(False)
     ax.set_title(title)
     return fig
+
+
+# ------------------------------------------------------------ leave-one-out ---
+def loo_congruence(table: pd.DataFrame, title: str, pcs=("PC1", "PC2")):
+    """Dot plot: loading congruence with the full run, one row per run, one colour per country left out.
+
+    ``table`` has columns ``run``, ``left_out`` and ``<PC>_congruence``.
+    """
+    runs = list(dict.fromkeys(table["run"]))
+    left = list(dict.fromkeys(table["left_out"]))
+    fig, axes = plt.subplots(1, len(pcs), figsize=(4.6 * len(pcs) + 0.6, 0.55 * len(runs) + 1.6),
+                             sharey=True, squeeze=False)
+    for ax, p in zip(axes[0], pcs):
+        ax.axvspan(0, 0.85, color=NEUTRAL, lw=0, zorder=0)
+        ax.axvline(0.95, color=INK_3, lw=0.8, ls="--", zorder=1)
+        for j, c in enumerate(left):
+            sub = table[table["left_out"] == c].set_index("run").reindex(runs)
+            y = np.arange(len(runs)) + (j - (len(left) - 1) / 2) * 0.18
+            ax.scatter(sub[f"{p}_congruence"], y, s=60, color=SERIES[j], marker=MARKERS[j],
+                       edgecolor=SURFACE, lw=1.3, zorder=3, label=f"without {ISO3.get(c, c)}")
+        ax.set_xlim(0.3, 1.02)
+        ax.set_yticks(range(len(runs)), runs)
+        ax.set_ylim(len(runs) - 0.5, -0.5)
+        ax.set_title(p, fontsize=10)
+        ax.set_xlabel("Loading congruence with all 20 countries")
+    handles, _ = axes[0][-1].get_legend_handles_labels()
+    handles += [Patch(facecolor=NEUTRAL, edgecolor=INK_3, lw=0.6, label="below 0.85: a different axis"),
+                Line2D([], [], color=INK_3, lw=0.8, ls="--", label="0.95 and above: the same axis")]
+    fig.suptitle(title, x=0.01, ha="left", fontweight="semibold", fontsize=11)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.legend(handles=handles, loc="lower center", ncol=len(handles), bbox_to_anchor=(0.5, 0))
+    return fig
